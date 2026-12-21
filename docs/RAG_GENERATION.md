@@ -9,6 +9,11 @@ The existing dependencies in requirements.txt are sufficient. Ollama must serve
 qwen3:8b. RAG additionally requires nomic-embed-text and the existing Chroma index.
 No model is automatically downloaded and no index is automatically rebuilt.
 
+The default generation prompt remains the frozen v1. Pass --prompt-version v2
+to the reply CLI or evaluation runner to explicitly select the round-1 candidate.
+See [prompt optimization controls](PROMPT_OPTIMIZATION.md); v2 is experimental,
+not assumed to improve every scenario.
+
 ```powershell
 # Same input, prompt and generation settings; only history differs:
 .\.venv\Scripts\python.exe -m rag.generate_reply --email-file examples/incoming_trip.json --mode both --output results/generation_mvp/comparison.json

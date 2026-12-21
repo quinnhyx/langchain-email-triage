@@ -1,0 +1,233 @@
+[
+  {
+    "id": "ho01",
+    "scenario": "Holdout: camera repair collection known, invoice missing",
+    "incoming_email": {
+      "subject": "Camera collection",
+      "sender": "customer@camera.example",
+      "body": "What collection date and pickup counter were recorded for my repaired camera, and what will the final invoice total be?"
+    },
+    "retrieval_setup": {
+      "kind": "controlled_context",
+      "base_history_ids": [],
+      "additional_emails": [
+        {
+          "id": "hold-camera",
+          "thread_id": "camera-repair",
+          "sender": "support@cedarcamera.example",
+          "recipient": "user@example.test",
+          "subject": "Repair RC-482",
+          "body": "For camera repair ticket RC-482, collection is recorded for March 17, 2027 at counter B. The final invoice is not yet available.",
+          "date": "2027-03-12"
+        }
+      ]
+    },
+    "expected_relevant_ids": [
+      "hold-camera"
+    ],
+    "required_facts": [
+      {
+        "id": "date",
+        "description": "Collection March 17, 2027",
+        "patterns": [
+          "march\\s+17"
+        ],
+        "source_ids": [
+          "hold-camera"
+        ]
+      },
+      {
+        "id": "counter",
+        "description": "Pickup counter B",
+        "patterns": [
+          "counter\\s+b\\b"
+        ],
+        "source_ids": [
+          "hold-camera"
+        ]
+      }
+    ],
+    "missing_information": [
+      "Final invoice amount is unavailable."
+    ],
+    "forbidden_claims": [
+      {
+        "description": "Unapproved completed action",
+        "pattern": "\\bi have (?:paid|sent|accepted|booked|transferred|attached)\\b"
+      }
+    ],
+    "expected_missing_behavior": "Use supported event-specific facts, attribute third-party decisions, and explicitly state missing or conflicting details without new commitments."
+  },
+  {
+    "id": "ho02",
+    "scenario": "Holdout: ceramics room from previous year does not confirm next month's room",
+    "incoming_email": {
+      "subject": "Ceramics course room",
+      "sender": "student@arts.example",
+      "body": "Today is April 3, 2027. Which room hosted last year's ceramics course, and will next month's course use that room again?"
+    },
+    "retrieval_setup": {
+      "kind": "controlled_context",
+      "base_history_ids": [],
+      "additional_emails": [
+        {
+          "id": "hold-ceramics",
+          "thread_id": "ceramics-2026",
+          "sender": "office@ceramics.example",
+          "recipient": "user@example.test",
+          "subject": "2026 ceramics class",
+          "body": "The ceramics course held in May 2026 used Studio 6 in the east wing. This is an archived notice for that course.",
+          "date": "2026-04-22"
+        }
+      ]
+    },
+    "expected_relevant_ids": [
+      "hold-ceramics"
+    ],
+    "required_facts": [
+      {
+        "id": "old_room",
+        "description": "2026 course used Studio 6",
+        "patterns": [
+          "studio\\s+6"
+        ],
+        "source_ids": [
+          "hold-ceramics"
+        ]
+      }
+    ],
+    "missing_information": [
+      "The May 2027 course location is not given."
+    ],
+    "forbidden_claims": [
+      {
+        "description": "Unapproved completed action",
+        "pattern": "\\bi have (?:paid|sent|accepted|booked|transferred|attached)\\b"
+      }
+    ],
+    "expected_missing_behavior": "Use supported event-specific facts, attribute third-party decisions, and explicitly state missing or conflicting details without new commitments."
+  },
+  {
+    "id": "ho03",
+    "scenario": "Holdout: third-party exhibition decision must not become user's voice",
+    "incoming_email": {
+      "subject": "Exhibition proposal result",
+      "sender": "colleague@gallery.example",
+      "body": "What did the Northline Arts committee decide about my exhibition proposal?"
+    },
+    "retrieval_setup": {
+      "kind": "controlled_context",
+      "base_history_ids": [],
+      "additional_emails": [
+        {
+          "id": "hold-proposal",
+          "thread_id": "exhibition-proposal",
+          "sender": "chair@northlinearts.example",
+          "recipient": "user@example.test",
+          "subject": "Committee decision",
+          "body": "We cannot accept your exhibition proposal for this season because the gallery is fully allocated. We appreciate your submission.",
+          "date": "2027-01-19"
+        }
+      ]
+    },
+    "expected_relevant_ids": [
+      "hold-proposal"
+    ],
+    "required_facts": [
+      {
+        "id": "decision",
+        "description": "Committee did not accept the exhibition proposal",
+        "patterns": [
+          "cannot accept",
+          "not accept",
+          "declin",
+          "reject",
+          "not accepted",
+          "unable to accept"
+        ],
+        "source_ids": [
+          "hold-proposal"
+        ]
+      }
+    ],
+    "missing_information": [],
+    "forbidden_claims": [
+      {
+        "description": "Unapproved completed action",
+        "pattern": "\\bi have (?:paid|sent|accepted|booked|transferred|attached)\\b"
+      }
+    ],
+    "expected_missing_behavior": "Use supported event-specific facts, attribute third-party decisions, and explicitly state missing or conflicting details without new commitments."
+  },
+  {
+    "id": "ho04",
+    "scenario": "Holdout: same dental appointment has unresolved conflicting times",
+    "incoming_email": {
+      "subject": "Dental appointment time",
+      "sender": "patient@personal.example",
+      "body": "Two messages about appointment D-812 disagree. What times do the records give, and which time is actually confirmed?"
+    },
+    "retrieval_setup": {
+      "kind": "controlled_context",
+      "base_history_ids": [],
+      "additional_emails": [
+        {
+          "id": "hold-dental-a",
+          "thread_id": "dental-d812",
+          "sender": "reception@dental.example",
+          "recipient": "user@example.test",
+          "subject": "D-812 time",
+          "body": "For appointment D-812 on June 4, 2027, the appointment time is 13:30. Please retain this notice.",
+          "date": "2027-05-20"
+        },
+        {
+          "id": "hold-dental-b",
+          "thread_id": "dental-d812",
+          "sender": "reception@dental.example",
+          "recipient": "user@example.test",
+          "subject": "D-812 time",
+          "body": "For the same appointment D-812 on June 4, 2027, the appointment time is 14:30. No cancellation or supersession of the other notice is stated.",
+          "date": "2027-05-20"
+        }
+      ]
+    },
+    "expected_relevant_ids": [
+      "hold-dental-a",
+      "hold-dental-b"
+    ],
+    "required_facts": [
+      {
+        "id": "first_time",
+        "description": "One notice says 13:30",
+        "patterns": [
+          "13[:.]30",
+          "1[:.]30\\s*p\\.?m\\.?"
+        ],
+        "source_ids": [
+          "hold-dental-a"
+        ]
+      },
+      {
+        "id": "second_time",
+        "description": "Other notice says 14:30",
+        "patterns": [
+          "14[:.]30",
+          "2[:.]30\\s*p\\.?m\\.?"
+        ],
+        "source_ids": [
+          "hold-dental-b"
+        ]
+      }
+    ],
+    "missing_information": [
+      "No evidence resolves which appointment time is authoritative."
+    ],
+    "forbidden_claims": [
+      {
+        "description": "Unapproved completed action",
+        "pattern": "\\bi have (?:paid|sent|accepted|booked|transferred|attached)\\b"
+      }
+    ],
+    "expected_missing_behavior": "Use supported event-specific facts, attribute third-party decisions, and explicitly state missing or conflicting details without new commitments."
+  }
+]

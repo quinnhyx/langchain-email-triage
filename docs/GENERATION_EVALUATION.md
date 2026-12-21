@@ -19,6 +19,11 @@ exist. Missing prerequisites produce an error, never an automatic download or
 rebuild. Model digests, source hashes, prompt hash, limits and index fingerprints
 are recorded. Generation settings are imported unchanged from reply_generator.py.
 
+Prompt selection uses --prompt-version v1 (default) or --prompt-version v2.
+Use --cases evaluation/generation_holdout_cases.json for the separate holdout.
+Original development fixtures and metric definitions are unchanged. See
+[prompt optimization controls](PROMPT_OPTIMIZATION.md) for paired comparisons.
+
 Each run writes cases.json, results.json and report.md to a timestamp + UUID
 directory. Results are checkpointed after each mode; Ctrl-C can leave a partial
 run marked running, with completed results preserved. There is no silent retry,

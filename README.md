@@ -13,6 +13,7 @@ langchain-email-triage/
 │   ├── __init__.py
 │   ├── email_retriever.py           # Persistent retrieval and metadata filters
 │   ├── reply_generator.py           # Independent RAG/no-RAG reply generation
+│   ├── generation_prompts.py        # Frozen v1 and explicit experimental v2
 │   ├── generate_reply.py            # Reply CLI
 │   ├── historical_emails.py         # 26 synthetic emails and 8 retrieval queries
 │   └── chroma_db/                   # Existing local index; gitignored
@@ -23,15 +24,19 @@ langchain-email-triage/
 │   ├── retrieval.py                 # Retrieval CLI, metrics and mode comparison
 │   ├── generation.py                # Paired generation evaluation and reporting
 │   ├── generation_metrics.py        # Deterministic diagnostics
+│   ├── prompt_comparison.py         # Saved-run comparison; no generation calls
+│   ├── generation_holdout_cases.json # Separate prompt-generalization holdout
 │   └── generation_cases.json        # 14 generation evaluation cases
 ├── tests/
 │   ├── __init__.py
 │   ├── test_evaluation.py
 │   ├── test_generation_evaluation.py
 │   ├── test_reply_generator.py
+│   ├── test_prompt_versions.py
 │   └── test_retriever_unit.py
 ├── docs/
 │   ├── RAG_GENERATION.md
+│   ├── PROMPT_OPTIMIZATION.md
 │   └── GENERATION_EVALUATION.md
 ├── examples/
 │   └── incoming_trip.json
@@ -117,6 +122,8 @@ to the standalone --query operation.
 
 Both modes use the same generation settings. RAG additionally requires the
 existing index and embedding model. See [generation details](docs/RAG_GENERATION.md).
+The default prompt remains v1. Add `--prompt-version v2` to select the first
+optimized prompt explicitly; see [prompt experiment controls](docs/PROMPT_OPTIMIZATION.md).
 
 ## Generation evaluation
 
@@ -132,7 +139,7 @@ previous runs. It never rebuilds the index. See the
 ## Offline tests and CLI help
 
 ```powershell
-# Standard discovery from the repository root (41 tests):
+# Standard discovery from the repository root (48 tests):
 .\.venv\Scripts\python.exe -B -m unittest discover -v
 # Equivalent explicit test directory, keeping package-qualified imports:
 .\.venv\Scripts\python.exe -B -m unittest discover -s tests -t . -v

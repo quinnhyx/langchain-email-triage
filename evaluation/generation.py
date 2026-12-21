@@ -14,6 +14,7 @@ from pathlib import Path
 from rag.email_retriever import DEFAULT_INDEX_DIR, EmailRetriever, check_embedding_model
 from rag.historical_emails import historical_emails
 from rag.reply_generator import EmailReplyGenerator, GENERATION_SETTINGS, IncomingEmail, REPLY_PROMPT
+from rag.generation_prompts import PROMPT_VERSIONS
 from evaluation.generation_metrics import score_record, summarize
 
 
@@ -135,6 +136,7 @@ def run_pair(case, generator, base_retriever, recorder):
         adapter.applied_filter = None
         record = {
             "case_id": case["id"], "mode": mode, "scenario": case["scenario"],
+            "prompt_version": generator.prompt_version,
             "retrieval_setup": case["retrieval_setup"]["kind"],
             "incoming_email": case["incoming_email"],
             "generation_settings": dict(GENERATION_SETTINGS),
@@ -168,6 +170,7 @@ def render_report(payload, cases):
     by_id = {case["id"]: case for case in cases}
     lines = [
         "# Generation evaluation", "",
+        "Prompt version: " + str(payload["provenance"].get("prompt_version", "v1 (legacy/default)")),
         "Automated numbers are lexical proxies/diagnostics, NOT validated grounding, hallucination or quality scores.",
         "All six human-review dimensions are pending. No LLM judge is used.",
         "Controlled-context cases bypass ranking and must not be read as native retrieval performance.",
@@ -257,8 +260,11 @@ def main(argv=None):
     parser.add_argument("--output-dir", type=Path, default=ROOT / "results/generation_evaluation")
     parser.add_argument("--persist-dir", type=Path, default=DEFAULT_INDEX_DIR)
     parser.add_argument("--base-url", default="http://localhost:11434")
+    parser.add_argument("--prompt-version", choices=tuple(PROMPT_VERSIONS), default="v1")
+    parser.add_argument("--cases", type=Path, default=CASES_PATH,
+                        help="Evaluation input file; use a separate file for holdout.")
     args = parser.parse_args(argv)
-    cases = load_cases()
+    cases = load_cases(args.cases)
     if not (args.persist_dir / "chroma.sqlite3").is_file():
         parser.exit(1, "Existing Chroma index required; evaluation never builds it.\n")
     retriever = None
@@ -271,15 +277,19 @@ def main(argv=None):
             "generation_settings": GENERATION_SETTINGS, "generation_model_digest": model_digest,
             "python": platform.python_version(), "index_fingerprint_before": before,
             "index_collection_metadata": retriever.client.get_collection("historical_emails").metadata,
-            "prompt_sha256": hashlib.sha256(str(REPLY_PROMPT.messages).encode()).hexdigest(),
+            "prompt_version": args.prompt_version,
+            "prompt_sha256": hashlib.sha256(str(PROMPT_VERSIONS[args.prompt_version].messages).encode()).hexdigest(),
+            "cases_path": str(args.cases.resolve()),
+            "cases_sha256": hashlib.sha256(args.cases.read_bytes()).hexdigest(),
             "source_sha256": {
                 name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest()
                 for name in ("rag/reply_generator.py", "rag/email_retriever.py", "rag/historical_emails.py",
-                             "email_triage.py", "evaluation/classification_cases.py", "evaluation/generation_cases.json")
+                             "email_triage.py", "evaluation/classification_cases.py", "evaluation/generation_cases.json",
+                             "rag/generation_prompts.py")
             },
             "limits": {"k": 3, "context_chars": 6000, "email_chars": 1800},
         }
-        generator = EmailReplyGenerator(retriever, base_url=args.base_url)
+        generator = EmailReplyGenerator(retriever, base_url=args.base_url, prompt_version=args.prompt_version)
         directory, payload = run_evaluation(cases, generator, retriever, args.output_dir, provenance)
         after = index_fingerprint(retriever)
         payload["provenance"]["index_fingerprint_after"] = after

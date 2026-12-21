@@ -8,10 +8,12 @@ from httpx import HTTPError
 from ollama import ResponseError
 
 from rag.reply_generator import EmailReplyGenerator, GENERATION_SETTINGS, IncomingEmail
+from rag.generation_prompts import PROMPT_VERSIONS
 
 
 def print_result(result):
     print(f"\n=== {result['mode']} | suggested draft, NOT sent ===")
+    print("Prompt version:", result["prompt_version"])
     print("Filter:", json.dumps(result["applied_filter"]), "|", result["filter_source"])
     print("Retrieved emails (cosine distance: LOWER is closer):")
     for rank, source in enumerate(result["retrieved_emails"], 1):
@@ -31,6 +33,7 @@ def main(argv=None):
     parser.add_argument("--email-file", type=Path, required=True,
                         help="UTF-8 JSON: subject, sender, body, optional metadata.")
     parser.add_argument("--mode", choices=("no-rag", "rag", "both"), default="both")
+    parser.add_argument("--prompt-version", choices=tuple(PROMPT_VERSIONS), default="v1")
     parser.add_argument("--metadata-filter", help="Optional native Chroma filter as a JSON object.")
     parser.add_argument("--persist-dir", type=Path, default=Path(__file__).resolve().parents[1] / "rag/chroma_db")
     parser.add_argument("--base-url", default="http://localhost:11434")
@@ -44,7 +47,7 @@ def main(argv=None):
         metadata_filter = json.loads(args.metadata_filter) if args.metadata_filter is not None else None
         if metadata_filter is not None and not isinstance(metadata_filter, dict):
             raise ValueError("--metadata-filter must decode to a JSON object.")
-        generator = EmailReplyGenerator(base_url=args.base_url)
+        generator = EmailReplyGenerator(base_url=args.base_url, prompt_version=args.prompt_version)
         results = []
         print("Incoming email:", email.model_dump_json(), flush=True)
         print("Generation settings:", GENERATION_SETTINGS, flush=True)
@@ -65,7 +68,7 @@ def main(argv=None):
         if args.output:
             args.output.parent.mkdir(parents=True, exist_ok=True)
             args.output.write_text(json.dumps({
-                "generation_settings": GENERATION_SETTINGS, "results": results,
+                "generation_settings": GENERATION_SETTINGS, "prompt_version": args.prompt_version, "results": results,
             }, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
             print("Saved:", args.output)
     except (ValueError, RuntimeError, OSError, HTTPError, ResponseError) as exc:
