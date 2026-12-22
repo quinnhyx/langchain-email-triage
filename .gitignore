@@ -25,3 +25,6 @@ rag/chroma_db/
 
 # Reproducible local evaluation/generation outputs (keep source fixtures tracked)
 results/
+
+# Archived local experiment caches
+rag/information_cache/
