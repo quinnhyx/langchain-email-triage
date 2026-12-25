@@ -28,3 +28,9 @@ results/
 
 # Archived local experiment caches
 rag/information_cache/
+
+# Python package build artifacts
+build/
+dist/
+*.egg-info/
+.hatch/

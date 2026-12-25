@@ -102,10 +102,18 @@ Analyze the following email:
 
 
 class EmailTriage:
-    def __init__(self, model_name: str = "qwen3:8b"):
+    def __init__(self, model_name: str = "qwen3:8b", *,
+                 base_url: str | None = None, reasoning: bool | None = None):
+        # Omit unset options to retain the standalone Ollama defaults/env behavior.
+        options = {}
+        if base_url is not None:
+            options["base_url"] = base_url
+        if reasoning is not None:
+            options["reasoning"] = reasoning
         self.llm = ChatOllama(
             model=model_name,
-            temperature=0
+            temperature=0,
+            **options,
         )
 
         self.structured_model = self.llm.with_structured_output(

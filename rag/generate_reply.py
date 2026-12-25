@@ -56,7 +56,7 @@ def main(argv=None):
             if mode == "rag":
                 # Do not silently create a new/empty index when the path is wrong.
                 if not (args.persist_dir / "chroma.sqlite3").is_file():
-                    raise ValueError("Existing Chroma index not found. Build history separately with python -m evaluation.retrieval --build.")
+                    raise ValueError("Existing Chroma index not found. Supply an application-owned index with --persist-dir. The synthetic demo builder python -m evaluation.retrieval --build is only available in a source checkout.")
                 from rag.email_retriever import EmailRetriever
 
                 retriever = EmailRetriever(persist_directory=args.persist_dir, base_url=args.base_url)

@@ -73,7 +73,8 @@ def build_context(hits, max_context_chars=6000, max_email_chars=1800):
 
 class EmailReplyGenerator:
     def __init__(self, retriever=None, *, llm=None, base_url="http://localhost:11434",
-                 k=3, max_context_chars=6000, max_email_chars=1800, prompt_version="v1"):
+                 model_name=None, k=3, max_context_chars=6000, max_email_chars=1800,
+                 prompt_version="v1"):
         if prompt_version not in PROMPT_VERSIONS:
             raise ValueError(f"Unknown prompt version: {prompt_version}")
         self.prompt_version = prompt_version
@@ -84,8 +85,11 @@ class EmailReplyGenerator:
             if type(value) is not int or value < 2:
                 raise ValueError("Context limits must be integers of at least 2.")
         self.retriever = retriever
+        settings = dict(GENERATION_SETTINGS)
+        if model_name is not None:
+            settings["model"] = model_name
         self.llm = llm if llm is not None else ChatOllama(
-            **GENERATION_SETTINGS, base_url=base_url, client_kwargs={"timeout": 180.0}
+            **settings, base_url=base_url, client_kwargs={"timeout": 180.0}
         )
         self.k = k
         self.max_context_chars = max_context_chars

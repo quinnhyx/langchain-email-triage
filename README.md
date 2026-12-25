@@ -8,6 +8,7 @@ Replies are drafts for human review; nothing is automatically sent.
 
 ```text
 langchain-email-triage/
+├── pyproject.toml                   # Installable runtime and optional dev/evaluation dependencies
 ├── email_triage.py                  # Existing classification API and prompt
 ├── assistant/
 │   ├── __init__.py
@@ -36,6 +37,7 @@ langchain-email-triage/
 │   ├── __init__.py
 │   ├── test_evaluation.py
 │   ├── test_assistant.py
+│   ├── test_package_interfaces.py
 │   ├── test_generation_evaluation.py
 │   ├── test_reply_generator.py
 │   ├── test_prompt_versions.py
@@ -71,6 +73,166 @@ ollama pull nomic-embed-text
 
 Ollama must be running at http://localhost:11434. Offline tests use mocks and
 deterministic vectors, so they do not require the Ollama service or models.
+
+## Installable Python package
+
+Python 3.10+ is required by the runtime dependencies (Python 3.14.6 is verified
+on the current Windows environments). Native Chroma dependencies also need
+wheels compatible with the selected Python/platform. Package installation does
+not download Ollama models, call a model, open Chroma, or read a `.env` file.
+
+From this checkout, use a dedicated environment:
+
+```powershell
+# Editable development installation, including offline evaluation dependencies:
+python -m pip install -e ".[dev]"
+# Runtime-only standard installation:
+python -m pip install .
+# Build a wheel and source archive (install build in your build environment):
+python -m pip install build
+python -m build
+# Install the resulting wheel in another environment:
+python -m pip install dist/langchain_email_triage-0.1.0-py3-none-any.whl
+python -m pip check
+```
+
+The distribution name is `langchain-email-triage`; the existing Python import
+names remain `email_triage`, `assistant`, and `rag`. Once installed, imports and
+runtime CLI commands work from outside the checkout without setting PYTHONPATH.
+`requirements.txt` is retained as a checkout-only `-e .[dev]` compatibility shim;
+run its installation command from this repository root.
+
+The wheel and source archive contain the runtime modules and both existing
+generation prompt versions. They exclude `evaluation/`, `tests/`, synthetic
+`rag/historical_emails.py`, examples, results, Chroma databases, archive caches,
+credentials and virtual environments. The `[evaluation]` extra installs pandas;
+`[dev]` adds the source-checkout evaluation/test and build dependencies. These
+extras do not put evaluation fixtures into an installed runtime wheel. Evaluation
+commands below remain source-checkout tools. Editable development exposes the
+checkout, including its fixtures; that is not the standard runtime distribution.
+
+Installed command aliases invoke the existing CLI functions:
+
+```powershell
+email-triage-assistant --help
+email-triage-reply --help
+# Original module entry points still work:
+python -m assistant.cli --help
+python -m rag.generate_reply --help
+```
+
+### Public interfaces and explicit configuration
+
+```python
+from email_triage import EmailTriage, EmailAnalysis
+from assistant import (
+    ClassificationOnlyTriage, EmailAssistant, AssistantResult,
+    ClassificationDecision, LatencySeconds, RetrievedSource, StageError,
+)
+from rag import EmailReplyGenerator, EmailRetriever, IncomingEmail
+```
+
+The original module-level imports also remain valid. `analyze()` still returns
+the existing classification schema; `generate()` returns the existing draft and
+retrieval audit dictionary; `EmailAssistant.process()` returns `AssistantResult`.
+
+| Configuration | Explicit interface | Standalone default retained |
+| --- | --- | --- |
+| Classification model | `ClassificationOnlyTriage(model_name=...)` / `EmailTriage(model_name=...)` | `qwen3:8b`, temperature 0 |
+| Classification Ollama URL | `base_url=...` | Unset: existing Ollama SDK/environment behavior |
+| Classification thinking | `reasoning=True` to request it explicitly | Unset: existing Qwen3:8b model default (thinking enabled); no token/context/keep-alive override |
+| Generation model / URL | `EmailReplyGenerator(model_name=..., base_url=...)` | `qwen3:8b` / `http://localhost:11434` |
+| Generation behavior | Existing prompt/version and settings | Raw RAG, prompt v1, temperature 0, thinking off, num_predict 512 |
+| Embedding model / URL | `EmailRetriever(model_name=..., base_url=...)` | `nomic-embed-text` / `http://localhost:11434` |
+| Chroma location / collection | `EmailRetriever(persist_directory=..., collection_name=...)` | Module-relative `rag/chroma_db` / `historical_emails` |
+
+Unspecified constructor arguments keep their previous behavior. An injected
+generation `llm` owns its model/transport settings. Models are never pulled
+automatically. Applications load their own configuration/environment and pass
+values explicitly; the package adds no application `.env` loader or Gmail
+configuration handling. Chroma's own existing settings may consult an optional
+`.env` for Chroma-specific settings; that upstream behavior is retained. Explicit
+model, server, directory and collection arguments remain the integration contract.
+
+### Independent website operations
+
+Classification and reply generation are separate user-triggered operations.
+These examples perform real inference when called by an application; packaging
+verification uses mocks instead.
+
+```python
+from pathlib import Path
+from assistant import ClassificationOnlyTriage
+from rag import EmailReplyGenerator, EmailRetriever, IncomingEmail
+
+def classify_requested(email, *, ollama_url):
+    incoming = IncomingEmail.model_validate(email)
+    classifier = ClassificationOnlyTriage(
+        model_name="qwen3:8b", base_url=ollama_url, reasoning=True,
+    )
+    return classifier.analyze(incoming.subject, incoming.body)
+
+def reply_requested(email, *, ollama_url, chroma_dir, collection_name):
+    # The website supplies its own absolute, account-scoped storage path.
+    directory = Path(chroma_dir)
+    if not directory.is_absolute():
+        raise ValueError("An absolute application-owned Chroma directory is required")
+    if not (directory / "chroma.sqlite3").is_file():
+        raise FileNotFoundError("Provision the application's real-email index separately")
+    retriever = EmailRetriever(
+        persist_directory=directory, collection_name=collection_name,
+        model_name="nomic-embed-text", base_url=ollama_url,
+    )
+    try:
+        generator = EmailReplyGenerator(
+            retriever, model_name="qwen3:8b", base_url=ollama_url,
+        )
+        return generator.generate(email)  # Raw RAG, default prompt v1.
+    finally:
+        retriever.close()
+```
+
+The application calls the first function only on classification requests and
+the second only on explicit reply-generation requests. A `reply` prediction must
+not automatically invoke generation in the website, and an incorrect/read/ignore
+classification must not prevent a user from requesting a reply. Drafts require
+human review. Hybrid classification is deferred.
+
+### Chroma data isolation and future Personal AI Ops installation
+
+An installed package does not ship the demo index or synthetic history and never
+loads those fixtures into a real workflow. Always pass an application-owned,
+absolute Chroma directory and an explicit collection/account namespace for the
+website. Do not use the retained standalone `rag/chroma_db`/`historical_emails`
+defaults for Gmail data: in a wheel installation that default path is relative to
+the installed `rag` module, not a suitable application data directory.
+
+`EmailRetriever` retains its existing open/create behavior for empty collections;
+opening the wrong collection name may create an empty collection. Validate the
+configured existing directory/collection in the application before use. The
+embedding signature check remains active. Constructors and generation never call
+`index()`; provisioning/ingestion is a separate explicit responsibility. `index()`
+synchronizes a **complete** snapshot and deletes missing IDs, so do not pass a
+single incoming email or the synthetic demo snapshot into a real-mail collection.
+
+For future Personal AI Ops integration, first resolve its requirements together
+with this wheel in a temporary environment and run `pip check`. Keep its existing
+FastAPI/Google pins as constraints; report conflicts rather than force upgrades.
+Pass the Ollama **server origin**, such as `http://127.0.0.1:11434`, to these SDK
+constructors. Personal AI Ops currently uses `OLLAMA_BASE_URL` as its full
+`/api/generate` endpoint (`OLLAMA_GENERATE_URL` internally); do not pass that
+endpoint unchanged as this package's `base_url`. The application must explicitly
+provide the appropriate server-origin configuration.
+Then, in a separately authorized integration step, install the wheel into its
+environment and wire independent user-triggered operations using the interfaces
+above. No FastAPI dependency/server is introduced by this package, and no Personal
+AI Ops environment or source is modified by this packaging milestone.
+
+The unified `EmailAssistant` remains available for CLI/optional automatic routing.
+Its existing `process()` behavior intentionally generates RAG drafts for `reply`;
+do not use that orchestration for the website's independent buttons. Supply
+configured classifier/generator/retriever instances if using it with application
+data. Do not share one `EmailAssistant` concurrently.
 
 ## Unified email assistant
 
@@ -168,9 +330,9 @@ timings rounded; this is a separate input from the trip example above):
   and reply invocation, excluding retrieval. Total includes orchestration overhead.
 - CLI exit codes: 0 completed, 1 pipeline failure/partial failure, 2 file/CLI error.
 
-For future HTTP integration, validate the request with the same incoming schema,
-call `process()` and serialize `AssistantResult`. Keep audits on the backend and
-map processing/error stages to the API's response policy. This milestone adds no
+For future HTTP integration, use the independently triggered classification and
+generation interfaces above. Keep audits on the backend and map errors to the
+application API policy. Preserve `process()` for the unified CLI workflow. This adds no
 HTTP server, frontend changes, Gmail integration or email sending. Instances and
 injected generators are request-scoped/single-threaded: probes temporarily wrap
 their collaborators, and `last_audit` belongs to the latest request. Do not share
@@ -262,7 +424,7 @@ previous runs. It never rebuilds the index. See the
 ## Offline tests and CLI help
 
 ```powershell
-# Standard discovery from the repository root (66 tests):
+# Standard discovery from the repository root, including packaging interfaces:
 .\.venv\Scripts\python.exe -B -m unittest discover -v
 # Equivalent explicit test directory, keeping package-qualified imports:
 .\.venv\Scripts\python.exe -B -m unittest discover -s tests -t . -v

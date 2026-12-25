@@ -17,8 +17,9 @@ class ClassificationOnlyTriage(EmailTriage):
     This adapter changes no standalone classifier source, defaults or benchmark.
     No extra model call is made to remove the unnecessary classification draft.
     """
-    def __init__(self):
-        super().__init__()
+    def __init__(self, model_name: str = "qwen3:8b", *,
+                 base_url: str | None = None, reasoning: bool | None = None):
+        super().__init__(model_name=model_name, base_url=base_url, reasoning=reasoning)
         rules, marker, _ = TRIAGE_PROMPT.messages[0].prompt.template.partition("SUGGESTED REPLY RULE:")
         if not marker:
             raise ValueError("Classifier prompt changed; review the classification-only adapter.")
